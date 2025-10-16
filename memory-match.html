@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Memory Match Pairs Game</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    transition: background-color 0.3s, color 0.3s;
+  }
+  :root {
+    --bg-color: #f0f0f0;
+    --card-bg: #ffffff;
+    --card-back-bg: #4a90e2;
+    --text-color: #333;
+  }
+  .dark-theme {
+    --bg-color: #1a1a1a;
+    --card-bg: #333;
+    --card-back-bg: #276ef1;
+    --text-color: #eee;
+  }
+  h1 {
+    text-align: center;
+  }
+  #game {
+    max-width: 400px;
+    margin: 10px auto;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    perspective: 1000px;
+  }
+  .card {
+    width: 80px;
+    height: 80px;
+    cursor: pointer;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 0.5s;
+  }
+  .card.hidden {
+    visibility: hidden;
+  }
+  .card.flipped {
+    transform: rotateY(180deg);
+    cursor: default;
+  }
+  .card .front, .card .back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    backface-visibility: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 2.5rem;
+    user-select: none;
+  }
+  .card .front {
+    background-color: var(--card-bg);
+    color: var(--text-color);
+    transform: rotateY(180deg);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+  }
+  .card .back {
+    background-color: var(--card-back-bg);
+    color: white;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+  }
+  #stats {
+    max-width: 400px;
+    margin: 10px auto;
+    font-size: 1.2rem;
+    display: flex;
+    justify-content: space-between;
+  }
+  #leaderboard {
+    max-width: 400px;
+    margin: 20px auto;
+    background: var(--card-bg);
+    padding: 10px;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+  }
+  #leaderboard h2 {
+    margin-top: 0;
+  }
+  #leaderboard ol {
+    padding-left: 20px;
+  }
+  #themeToggle {
+    margin: 15px auto;
+    display: block;
+    padding: 8px 16px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<h1>Memory Match Pairs Game</h1>
+<button id="themeToggle">Toggle Theme</button>
+<div id="stats">
+  <div>Time Left: <span id="timer">60</span>s</div>
+  <div>Matches: <span id="matches">0</span>/6</div>
+</div>
+<div id="game"></div>
+<div id="leaderboard">
+  <h2>Leaderboard (Top Times)</h2>
+  <ol id="leaderboardList"></ol>
+</div>
+
+<script>
+(() => {
+  const emojis = ["🐍","🐅","🐘","🦅","🌺","🌟","🐍","🐅","🐘","🦅","🌺","🌟"];
+  let cards = [];
+  let flippedCards = [];
+  let matches = 0;
+  let lockBoard = false;
+  let timer = null;
+  let timeLeft = 60;
+  const maxMatches = 6;
+
+  const gameContainer = document.getElementById("game");
+  const timerDisplay = document.getElementById("timer");
+  const matchesDisplay = document.getElementById("matches");
+  const leaderboardList = document.getElementById("leaderboardList");
+  const themeToggleBtn = document.getElementById("themeToggle");
+
+  function shuffle(array) {
+    for (let i = array.length-1; i > 0; i--) {
+      const j = Math.floor(Math.random()* (i+1));
+      [array[i], array[j]] = [array[j], array[i]];
+    }
+  }
+
+  function createCards() {
+    cards = [];
+    for (let i=0; i < emojis.length; i++) {
+      cards.push({
+        id: i,
+        emoji: emojis[i],
+        matched: false,
+      });
+    }
+    shuffle(cards);
+    gameContainer.innerHTML = "";
+    cards.forEach(card => {
+      const cardDiv = document.createElement("div");
+      cardDiv.classList.add("card");
+      cardDiv.dataset.id = card.id;
+      cardDiv.innerHTML = `
+        <div class="front">${card.emoji}</div>
+        <div class="back">?</div>
+      `;
+      cardDiv.addEventListener("click", onCardClick);
+      gameContainer.appendChild(cardDiv);
+      card.element = cardDiv;
+    });
+  }
+
+  function onCardClick(e) {
+    if (lockBoard) return;
+    const cardDiv = e.currentTarget;
+    const cardId = parseInt(cardDiv.dataset.id);
+    const card = cards.find(c => c.id === cardId);
+
+    if (flippedCards.includes(card) || card.matched) return;
+
+    flipCard(card);
+    flippedCards.push(card);
+
+    if (flippedCards.length === 2) {
+      lockBoard = true;
+      checkMatch();
+    }
+  }
+
+  function flipCard(card) {
+    card.element.classList.add("flipped");
+  }
+
+  function unflipCard(card) {
+    card.element.classList.remove("flipped");
+  }
+
+  function checkMatch() {
+    const [card1, card2] = flippedCards;
+    if (card1.emoji === card2.emoji) {
+      card1.matched = true;
+      card2.matched = true;
+      matches++;
+      matchesDisplay.textContent = `${matches}/${maxMatches}`;
+
+      // Hide all unmatched cards
+      cards.forEach(card => {
+        if (!card.matched) {
+          card.element.classList.add("hidden");
+        }
+      });
+
+      flippedCards = [];
+      lockBoard = false;
+
+      if (matches === maxMatches) {
+        endGame(true);
+      }
+    } else {
+      setTimeout(() => {
+        unflipCard(card1);
+        unflipCard(card2);
+        flippedCards = [];
+        lockBoard = false;
+      }, 1000);
+    }
+  }
+
+  function startTimer() {
+    timeLeft = 60;
+    timerDisplay.textContent = timeLeft;
+    timer = setInterval(() => {
+      timeLeft--;
+      timerDisplay.textContent = timeLeft;
+      if (timeLeft === 0) {
+        endGame(false);
+      }
+    }, 1000);
+  }
+
+  function endGame(won) {
+    clearInterval(timer);
+    setTimeout(() => {
+      if (won) {
+        const timeTaken = 60 - timeLeft;
+        alert(`You won! Time taken: ${timeTaken} seconds.`);
+        updateLeaderboard(timeTaken);
+      } else {
+        alert("Time's up! Try again.");
+      }
+      resetGame();
+    }, 400);
+  }
+
+  function resetGame() {
+    flippedCards = [];
+    matches = 0;
+    matchesDisplay.textContent = `${matches}/${maxMatches}`;
+    cards.forEach(card => card.element.classList.remove("hidden"));
+    createCards();
+    startTimer();
+  }
+
+  function updateLeaderboard(time) {
+    let leaderboard = JSON.parse(localStorage.getItem("memoryLeaderboard") || "[]");
+    leaderboard.push(time);
+    leaderboard.sort((a,b) => a-b);
+    if (leaderboard.length > 5) leaderboard = leaderboard.slice(0,5);
+    localStorage.setItem("memoryLeaderboard", JSON.stringify(leaderboard));
+    renderLeaderboard();
+  }
+
+  function renderLeaderboard() {
+    let leaderboard = JSON.parse(localStorage.getItem("memoryLeaderboard") || "[]");
+    leaderboardList.innerHTML = "";
+    if (leaderboard.length === 0) {
+      leaderboardList.innerHTML = "<li>No scores yet</li>";
+      return;
+    }
+    leaderboard.forEach((time, index) => {
+      const li = document.createElement("li");
+      li.textContent = `${index + 1}. ${time} seconds`;
+      leaderboardList.appendChild(li);
+    });
+  }
+
+  function toggleTheme() {
+    document.body.classList.toggle("dark-theme");
+  }
+
+  themeToggleBtn.addEventListener("click", toggleTheme);
+
+  // Initialize
+  createCards();
+  renderLeaderboard();
+  startTimer();
+})();
+</script>
+</body>
+</html>
